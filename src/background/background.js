@@ -1,7 +1,11 @@
-chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
-  if (message.type !== "DOWNLOAD_MEDIA") return;
+console.log("MediaPack background loaded");
 
-  const { media, folderName } = message;
+chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
+  if (!message || message.type !== "DOWNLOAD_MEDIA") {
+    return false;
+  }
+
+  const { media = [], folderName = "MediaPack" } = message;
 
   media.forEach((item, index) => {
     const extension = item.extension || "bin";
@@ -16,4 +20,5 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   });
 
   sendResponse({ ok: true, count: media.length });
+  return true;
 });
