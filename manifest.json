@@ -1,0 +1,15 @@
+{
+  "manifest_version": 3,
+  "name": "MediaPack Downloader",
+  "version": "0.1.0",
+  "description": "Detecta mídias visíveis na página atual e permite baixar em lote.",
+  "permissions": ["activeTab", "scripting", "downloads"],
+  "host_permissions": ["<all_urls>"],
+  "action": {
+    "default_title": "MediaPack Downloader",
+    "default_popup": "src/popup/popup.html"
+  },
+  "background": {
+    "service_worker": "src/background/background.js"
+  }
+}
