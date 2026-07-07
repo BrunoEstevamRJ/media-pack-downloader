@@ -34,55 +34,9 @@ async function collectMediaFromTab(tab) {
     const [{ result }] = await chrome.scripting.executeScript({
       target: { tabId: tab.id },
       func: () => {
-        const items = new Map();
-
-        const isMediaUrl = (url) => {
-          if (!url) return false;
-
-          try {
-            const parsedUrl = new URL(url, location.href);
-            const pathname = parsedUrl.pathname.toLowerCase();
-            return /\.(jpe?g|png|webp|gif|avif|mp4|webm|mov|m4v|mp3|wav|ogg|oga|aac|flac)(\?.*)?$/i.test(pathname);
-          } catch {
-            return false;
-          }
-        };
-
-        const addUrl = (url, type) => {
-          if (!url) return;
-          try {
-            const absoluteUrl = new URL(url, location.href).href;
-            if (!isMediaUrl(absoluteUrl)) return;
-            if (!items.has(absoluteUrl)) {
-              items.set(absoluteUrl, {
-                url: absoluteUrl,
-                type,
-                extension: absoluteUrl.split("?")[0].split(".").pop() || "bin"
-              });
-            }
-          } catch {}
-        };
-
-        document.querySelectorAll("img").forEach((img) => {
-          addUrl(img.currentSrc, "image");
-          addUrl(img.src, "image");
-          addUrl(img.getAttribute("data-src"), "image");
-          addUrl(img.getAttribute("data-lazy-src"), "image");
-        });
-
-        document.querySelectorAll("video, audio").forEach((mediaElement) => {
-          const type = mediaElement.tagName.toLowerCase() === "video" ? "video" : "audio";
-          addUrl(mediaElement.currentSrc, type);
-          addUrl(mediaElement.src, type);
-          addUrl(mediaElement.poster, "image");
-        });
-
-        document.querySelectorAll("a").forEach((anchor) => {
-          addUrl(anchor.href, "link");
-        });
-
+        const media = window.__mediaPackCollectMedia ? window.__mediaPackCollectMedia() : [];
         return {
-          media: Array.from(items.values()),
+          media,
           title: document.title,
           host: location.hostname
         };
@@ -110,8 +64,6 @@ async function scanMedia() {
     return;
   }
 
-  await new Promise((resolve) => setTimeout(resolve, 600));
-
   const response = await collectMediaFromTab(tab);
 
   detectedMedia = response.media || [];
@@ -121,6 +73,33 @@ async function scanMedia() {
   };
 
   renderMedia();
+}
+
+function createPreview(item) {
+  const preview = document.createElement("div");
+  preview.className = "preview";
+
+  if (item.type === "image") {
+    const img = document.createElement("img");
+    img.src = item.url;
+    img.alt = "Preview";
+    img.className = "preview-media";
+    preview.appendChild(img);
+  } else if (item.type === "video") {
+    const video = document.createElement("video");
+    video.src = item.url;
+    video.controls = true;
+    video.preload = "metadata";
+    video.className = "preview-media";
+    preview.appendChild(video);
+  } else {
+    const placeholder = document.createElement("div");
+    placeholder.className = "preview-placeholder";
+    placeholder.textContent = "Mídia";
+    preview.appendChild(placeholder);
+  }
+
+  return preview;
 }
 
 function renderMedia() {
@@ -145,32 +124,7 @@ function renderMedia() {
     type.className = "type";
     type.textContent = item.type;
 
-    const preview = document.createElement("div");
-    preview.className = "preview";
-
-    if (item.type === "image") {
-      const img = document.createElement("img");
-      img.src = item.url;
-      img.alt = "Preview";
-      img.className = "preview-media";
-      preview.appendChild(img);
-    } else if (item.type === "video") {
-      const video = document.createElement("video");
-      video.src = item.url;
-      video.controls = true;
-      video.preload = "metadata";
-      video.className = "preview-media";
-      preview.appendChild(video);
-    } else {
-      const placeholder = document.createElement("div");
-      placeholder.className = "preview-placeholder";
-      placeholder.textContent = "Mídia";
-      preview.appendChild(placeholder);
-    }
-
-    const url = document.createElement("div");
-    url.className = "url";
-    url.textContent = item.url;
+    const preview = createPreview(item);
 
     const actions = document.createElement("div");
     actions.className = "actions";
@@ -184,7 +138,6 @@ function renderMedia() {
     actions.appendChild(downloadButton);
     div.appendChild(type);
     div.appendChild(preview);
-    div.appendChild(url);
     div.appendChild(actions);
     list.appendChild(div);
   });
@@ -220,5 +173,3 @@ async function downloadAll() {
 
 document.getElementById("scanBtn").addEventListener("click", scanMedia);
 document.getElementById("downloadBtn").addEventListener("click", downloadAll);
-
-scanMedia();

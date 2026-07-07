@@ -32,6 +32,30 @@ function parseSrcset(value) {
     .filter(Boolean);
 }
 
+function injectPageCollector() {
+  try {
+    const script = document.createElement('script');
+    script.textContent = `(function(){
+      try {
+        const data = {};
+        data.sharedData = window._sharedData || null;
+        data.initialState = window.__INITIAL_STATE__ || null;
+        data.__additional = window.__additional || null;
+
+        // collect LD+JSON scripts
+        data.ldJson = [];
+        document.querySelectorAll('script[type="application/ld+json"]').forEach(s => { try { data.ldJson.push(JSON.parse(s.textContent)); } catch(e){} });
+
+        // write to DOM attribute (stringified) for content script to read
+        document.documentElement.setAttribute('data-mediapack-pagejson', JSON.stringify(data));
+      } catch(e){}
+    })();`;
+
+    document.documentElement.appendChild(script);
+    script.parentNode.removeChild(script);
+  } catch (e) {}
+}
+
 function extractMediaUrlsFromText(text) {
   if (!text) return [];
 
@@ -178,6 +202,20 @@ function collectMedia() {
     }
   });
 
+  // scan computed styles for background-image set via CSS rules
+  try {
+    document.querySelectorAll('*').forEach((el) => {
+      if (!(el instanceof Element)) return;
+      const rect = el.getBoundingClientRect();
+      if (rect.width === 0 || rect.height === 0) return;
+      const cs = window.getComputedStyle(el);
+      if (!cs) return;
+      const bg = cs.getPropertyValue('background-image') || '';
+      const matches = Array.from(bg.matchAll(/url\(["']?([^"')]+)["']?\)/g));
+      matches.forEach(m => registerValue(m[1], 'image'));
+    });
+  } catch (e) {}
+
   document.querySelectorAll("*").forEach((el) => {
     for (const attr of el.attributes) {
       if (
@@ -190,6 +228,22 @@ function collectMedia() {
       }
     }
   });
+
+  // read page-injected JSON data if available
+  try {
+    const raw = document.documentElement.getAttribute('data-mediapack-pagejson');
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (parsed) {
+        // collect from known fields
+        if (parsed.sharedData) collectFromJson(parsed.sharedData, 'unknown', items);
+        if (parsed.initialState) collectFromJson(parsed.initialState, 'unknown', items);
+        if (Array.isArray(parsed.ldJson)) parsed.ldJson.forEach(v => collectFromJson(v, 'unknown', items));
+      }
+      // remove attribute to avoid stale data
+      document.documentElement.removeAttribute('data-mediapack-pagejson');
+    }
+  } catch (e) {}
 
   return Array.from(items.values());
 }
